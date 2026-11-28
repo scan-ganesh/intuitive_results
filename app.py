@@ -43,19 +43,33 @@ underlying = st.sidebar.selectbox(
     index=1
 )
 
-# Filename Mapping Logic
-if underlying == "SENSEX":
-    FILENAME = "intuitive_BSESEN_results.csv"
-    LOT_SIZE = 20
-    EXPIRY_WEEKDAY = 3  # SENSEX regular weekly expiry is Friday
-elif underlying == "CNXBAN":
-    FILENAME = "intuitive_CNXBAN_results.csv"
-    LOT_SIZE = 30
-    EXPIRY_WEEKDAY = 3  # CNXBAN regular weekly expiry is Friday
-else:
-    FILENAME = "intuitive_NIFTY_results.csv"
-    LOT_SIZE = 65
-    EXPIRY_WEEKDAY = 1  # NIFTY regular weekly expiry is Thursday
+UNDERLYING_CONFIG = {
+    "NIFTY": {"symbol": "NIFTY", "lot_size": 65, "expiry_weekday": 1},
+    "SENSEX": {"symbol": "BSESEN", "lot_size": 20, "expiry_weekday": 3},
+    "CNXBAN": {"symbol": "CNXBAN", "lot_size": 30, "expiry_weekday": 3},
+}
+
+underlying = st.sidebar.selectbox(
+    "Select Underlying Index",
+    options=list(UNDERLYING_CONFIG.keys()),
+    index=1,
+    key="underlying_index_select",
+)
+
+variant = st.sidebar.radio(
+    "Result Variation",
+    options=["Standard", "Trail"],
+    index=0,
+    horizontal=True,
+    help="Select 'Trail' to load the *_results_trail.csv variant when available.",
+)
+
+cfg = UNDERLYING_CONFIG[underlying]
+LOT_SIZE = cfg["lot_size"]
+EXPIRY_WEEKDAY = cfg["expiry_weekday"]
+
+suffix = "_trail" if variant == "Trail" else ""
+FILENAME = f"intuitive_{cfg['symbol']}_results{suffix}.csv"
 
 # Advanced Backtest Overrides
 st.sidebar.markdown("---")
@@ -78,7 +92,7 @@ if enable_sl:
 # Extract unique hours available if the file is loaded
 if os.path.exists(FILENAME):
     temp_df = pd.read_csv(FILENAME)
-    temp_df['Entry Time'] = pd.to_datetime(temp_df['Entry Time'])
+    temp_df['Entry Time'] = pd.to_datetime(temp_df['Entry Time'],utc=True).dt.tz_convert("Asia/Kolkata").dt.tz_localize(None)
     available_hours = sorted(temp_df['Entry Time'].dt.hour.unique().tolist())
 else:
     available_hours = [9, 10, 11, 12, 13, 14, 15]
@@ -116,8 +130,8 @@ def load_and_process_data(file_path, slip_pct, sl_pts, filter_hours, expiry_day)
         return None
     
     raw_df = pd.read_csv(file_path)
-    raw_df['Entry Time'] = pd.to_datetime(raw_df['Entry Time'])
-    raw_df['Exit Time'] = pd.to_datetime(raw_df['Exit Time'])
+    raw_df['Entry Time'] = pd.to_datetime(raw_df['Entry Time'],utc=True).dt.tz_convert("Asia/Kolkata").dt.tz_localize(None)
+    raw_df['Exit Time'] = pd.to_datetime(raw_df['Exit Time'],utc=True).dt.tz_convert("Asia/Kolkata").dt.tz_localize(None)
     raw_df['PnL'] = pd.to_numeric(raw_df['PnL'], errors='coerce')
     raw_df['Entry Price'] = pd.to_numeric(raw_df['Entry Price'], errors='coerce')
     raw_df['Exit Price'] = pd.to_numeric(raw_df['Exit Price'], errors='coerce')
@@ -241,7 +255,7 @@ else:
         st.plotly_chart(fig_curve, use_container_width=True)
         
     with chart_col2:
-        st.subheader("⏳ Lots Allocation & Session DTE")
+        st.subheader("⏳ Points by Weekday")
         if position_sizing_mode == "Dynamic Compounding / Reverse Sizing":
             # Show how the algorithm dynamically altered sizes over time using a step line
             fig_lots = px.line(
@@ -254,11 +268,11 @@ else:
             st.plotly_chart(fig_lots, use_container_width=True)
         else:
             # Fall back to DTE metrics if sizing is statically uniform
-            dte_stats = df.groupby('DTE')['Adjusted_PnL'].agg(['mean']).reset_index()
+            dte_stats = df.groupby('DTE')['Adjusted_PnL'].agg(['sum']).reset_index()
             fig_dte = px.bar(
-                dte_stats, x='DTE', y='mean',
-                labels={'DTE': 'Days to Expiry', 'mean': 'Avg Points'},
-                color='mean', color_continuous_scale=px.colors.sequential.Viridis,
+                dte_stats, x='DTE', y='sum',
+                labels={'DTE': 'Weekday', 'sum': 'Total Points'},
+                color='sum', color_continuous_scale=px.colors.sequential.Viridis,
                 text_auto='.1f'
             )
             fig_dte.update_layout(margin=dict(l=20, r=20, t=10, b=20), coloraxis_showscale=False)
@@ -295,11 +309,6 @@ else:
                 "Return Profile (%)": "{:.2f}%"
             }), use_container_width=True
         )
-    with sc_col2:
-        fig_scale = go.Figure()
-        fig_scale.add_trace(go.Bar(name='Net Return %', x=scale_df['Lots'], y=scale_df['Return Profile (%)'], marker_color='#e07a5f'))
-        fig_scale.update_layout(title_text="Return Efficiency % Across Static Scaling Steps", margin=dict(l=20, r=20, t=30, b=20))
-        st.plotly_chart(fig_scale, use_container_width=True)
 
     # --- ROW 4: YEAR-WISE RETURNS TABLE MATRIX ---
     st.markdown("---")
