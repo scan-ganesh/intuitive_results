@@ -58,7 +58,7 @@ underlying = st.sidebar.selectbox(
 
 variant = st.sidebar.radio(
     "Result Variation",
-    options=["Standard", "Trail"],
+    options=["Standard", "Trail", "DD"],
     index=0,
     horizontal=True,
     help="Select 'Trail' to load the *_results_trail.csv variant when available.",
@@ -69,7 +69,12 @@ LOT_SIZE = cfg["lot_size"]
 EXPIRY_WEEKDAY = cfg["expiry_weekday"]
 
 suffix = "_trail" if variant == "Trail" else ""
-FILENAME = f"intuitive_{cfg['symbol']}_results{suffix}.csv"
+# select a filename DDUpsurge_NIFTY_results.csv if the option is DD else the following FILENAME logic
+
+if variant == "DD":
+    FILENAME = f"DDUpsurge_{cfg['symbol']}_results.csv"
+else:
+    FILENAME = f"intuitive_{cfg['symbol']}_results{suffix}.csv"
 
 # Advanced Backtest Overrides
 st.sidebar.markdown("---")
